@@ -23,9 +23,10 @@ import * as review from './modules/review.js';
 import * as study from './modules/study.js';
 import * as welcome from './modules/welcome.js';
 import * as lists from './modules/lists.js';
+import * as dialogues from './modules/dialogues.js';
 import './install.js';
 
-const ROUTES = { home, writing, listening, speaking, conversation, settings, review, study, welcome, lists };
+const ROUTES = { home, writing, listening, speaking, conversation, settings, review, study, welcome, lists, dialogues };
 const NAV = [
   ['home', 'nav.home', 'home'],
   ['writing', 'nav.writing', 'write'],

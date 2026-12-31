@@ -212,3 +212,20 @@ fieldset { border: 1px solid var(--border); border-radius: 14px; margin: 10px 0;
 .choice-btn { text-align: left; white-space: normal; }
 .choice-btn.is-right { border-color: var(--ok); outline: 2px solid var(--ok); }
 .choice-btn.is-wrong { border-color: var(--bad); outline: 2px solid var(--bad); }
+
+/* Dialogues */
+.dlg-lines, .dlg-edit-lines { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .6rem; }
+.dlg-line { border: 1px solid var(--border); border-left-width: 5px; border-radius: 10px; padding: .6rem .8rem; background: var(--surface, transparent); }
+.dlg-r0 { border-left-color: #3b6fd4; } .dlg-r1 { border-left-color: #c2410c; } .dlg-r2 { border-left-color: #15803d; }
+.dlg-r3 { border-left-color: #a21caf; } .dlg-r4 { border-left-color: #b45309; } .dlg-r5 { border-left-color: #0e7490; }
+.dlg-line.is-playing { outline: 3px solid var(--primary); outline-offset: 1px; }
+.dlg-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.dlg-text { margin: .35rem 0 0; font-size: 1.05rem; }
+.dlg-src, .dlg-cond { margin: .25rem 0 0; font-size: .9rem; }
+.dlg-phase h3 { margin: .8rem 0 .2rem; }
+.dlg-edit-line { display: grid; gap: .5rem; }
+.dlg-edit-top { display: flex; gap: .5rem; flex-wrap: wrap; }
+.dlg-edit-top .input { flex: 1 1 8rem; min-width: 0; }
+.dlg-edit-line.is-uncertain { background: var(--primary-soft); }
+.dlg-save { position: sticky; bottom: 0; padding: .6rem 0; background: var(--bg, transparent); }
+.dlg-roles { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; margin: .5rem 0; }

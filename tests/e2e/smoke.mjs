@@ -466,6 +466,140 @@ const track = (page) => { const errs = []; page.on('pageerror', (e) => errs.push
   await ctx.close();
 }
 
+/* ---- 6g. Dialogues : import texte/photo (IA simulée), relecture, traduction, cas, champs, rôles, lecture, reprise ---- */
+{
+  const ctx = await newCtx({}, { noSpeech: false });
+  await ctx.addInitScript(() => {
+    window.__spoken = [];
+    const voices = [{ name: 'Voix A', lang: 'en-US', voiceURI: 'a', localService: true, default: true }, { name: 'Voix B', lang: 'en-US', voiceURI: 'b', localService: true, default: false }];
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speak(u) { window.__spoken.push([u.text, u.voice?.name ?? null, u.pitch ?? 1, u.lang]); setTimeout(() => u.onend?.({}), 5); }, cancel() {}, getVoices: () => voices, addEventListener() {}, removeEventListener() {} } });
+  });
+  const page = await ctx.newPage(); const errs = track(page);
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const reqs = [];
+  const SCRIPT = {
+    title: 'Prise de rendez-vous', lang: 'fr', roles: ['Télépro', 'Prospect', 'Gérant'], cases: ['librairie', 'boucherie'],
+    lines: [
+      { type: 'phase', text: 'Phase 1 : le barrage de la réception' },
+      { type: 'line', role: 'Télépro', text: 'Bonjour, je souhaiterais parler au gérant.' },
+      { type: 'line', role: 'Prospect', text: 'C\'est à quel sujet ?' },
+      { type: 'line', role: 'Télépro', text: 'Je vous appelle au sujet de votre librairie.', when: 'librairie' },
+      { type: 'line', role: 'Télépro', text: 'Je vous appelle au sujet de votre boucherie.', when: 'boucherie' },
+      { type: 'line', role: 'Prospect', text: 'Pouvez-vous préciser ?', cond: '(Si le prospect demande plus de précisions)' },
+      { type: 'phase', text: 'Phase 2 : prise de contact avec le gérant' },
+      { type: 'line', role: 'Gérant', text: 'Oui, je vous écoute.' },
+      { type: 'line', role: 'Télépro', text: 'Seriez-vous disponible le [Date/Heure] ?' }],
+  };
+  await page.route('https://api.openai.com/**', async (route) => {
+    const body = JSON.parse(route.request().postData()); reqs.push(body);
+    const sys = body.messages.find((m) => m.role === 'system')?.content ?? '';
+    const user = [...body.messages].reverse().find((m) => m.role === 'user')?.content;
+    let out;
+    if (sys.includes('document reader')) out = SCRIPT;
+    else {
+      const ch = JSON.parse(user); const pre = (o, p) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, p + v]));
+      out = { ...(ch.title != null ? { title: 'Appointment booking' } : {}), roles: pre(ch.roles, 'en-'), cases: pre(ch.cases, 'EN '), lines: pre(ch.lines, 'EN:'), conds: pre(ch.conds, 'EN:') };
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] }) });
+  });
+  await page.goto(BASE + '?debug#/settings'); await page.waitForSelector('#ai-primary-prov');
+  await page.selectOption('#ai-primary-prov', 'openai');
+  await page.fill('#ai-primary-model', 'test-model'); await page.dispatchEvent('#ai-primary-model', 'change');
+  await page.fill('#ai-primary-key', 'sk-test-FAKEFAKEFAKEFAKEFAKE'); await page.dispatchEvent('#ai-primary-key', 'change');
+  await page.evaluate(() => window.__lc.ctx.setPrefs({ language: 'en', accent: 'en-US', level: 'B1', onboarded: true, aiConsent: { openai: true } }));
+
+  await page.goto(BASE + '?debug#/dialogues'); await page.waitForSelector('#dg-import');
+  check('Dialogues : bibliothèque vide, message clair', (await page.textContent('#view')).includes('Aucun dialogue'));
+  check('Accueil : lien vers les dialogues', await (async () => { await page.goto(BASE + '?debug#/home'); await page.waitForSelector('a[href="#/dialogues"]'); await page.goto(BASE + '?debug#/dialogues'); await page.waitForSelector('#dg-import'); return true; })());
+  // --- import par texte collé
+  await page.click('#dg-import'); await page.click('button:has-text("Texte collé")');
+  check('Import : bouton inactif tant qu\'il n\'y a pas de texte', await page.isDisabled('#dg-scan'));
+  await page.fill('#dg-text', 'Télépro : Bonjour, je souhaiterais parler au gérant.\nProspect : C\'est à quel sujet ?'); await page.click('#dg-scan');
+  await page.waitForSelector('text=À relire avant d\'enregistrer', { timeout: 10000 });
+  check('Import texte : une requête, consigne de lecture de document, texte transmis, aucune clé dans la requête', reqs.length === 1 && JSON.stringify(reqs[0]).includes('document reader') && JSON.stringify(reqs[0]).includes('gérant') && !JSON.stringify(reqs[0]).includes('FAKEFAKE'));
+  const roleVals = await page.$$eval('input[aria-label="Nom du rôle"]', (i) => i.map((x) => x.value));
+  check('Relecture : 3 rôles libres, 9 lignes (2 titres), 2 cas', roleVals.join() === 'Télépro,Prospect,Gérant' && (await page.$$('li.dlg-edit-line')).length === 9 && (await page.$$('li:has(input[aria-label^="Nom du cas"])')).length === 2, roleVals.join());
+  check('Relecture : aucune ligne enregistrée avant validation', await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues')).length === 0));
+  // modification avant enregistrement : texte, ajout d'un 4e rôle, ajout d'une ligne
+  await page.fill('textarea[aria-label="Texte de la ligne 3"]', 'C\'est à quel sujet exactement ?');
+  await page.click('button:has-text("Ajouter un rôle")'); await page.fill('input[aria-label="Nom du rôle"] >> nth=3', 'Assistant');
+  await page.click('#de-save'); await page.waitForSelector('#dv-lang');
+  const saved = await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues'))[0]);
+  check('Enregistrement : 4 rôles (dont le rôle ajouté), texte modifié conservé, aucune propriété temporaire', saved.roles.length === 4 && saved.lines.some((l) => l.text === 'C\'est à quel sujet exactement ?') && !JSON.stringify(saved).includes('_fromAi') && !JSON.stringify(saved).includes('uncertain'), saved.roles.map((r) => r.name).join());
+  check('Lecteur : ouvert en langue d\'origine (l\'anglais n\'existe pas encore)', (await page.inputValue('#dv-lang')) === 'fr' && (await page.textContent('h2')).includes('Prise de rendez-vous'));
+  // --- cas + champs + rôles en français
+  await page.selectOption('#dv-case', 'boucherie');
+  let texts = await page.$$eval('.dlg-text', (e) => e.map((x) => x.textContent));
+  check('Cas « boucherie » : la réplique librairie disparaît, les communes restent', texts.some((x) => x.includes('boucherie')) && !texts.some((x) => x.includes('librairie')) && texts.length === 6, String(texts.length));
+  check('Phase affichée comme titre', (await page.$$eval('.dlg-phase h3', (e) => e.map((x) => x.textContent))).length === 2);
+  await page.fill('#dv-f-0', 'mardi 10h');
+  check('Champ [Date/Heure] rempli → remplacé dans le texte', (await page.textContent('#view .dlg-lines')).includes('Seriez-vous disponible le mardi 10h ?'));
+  // --- traduction
+  await page.click('[data-translate="en"]'); await page.waitForSelector('text=Traduction générée par l\'IA', { timeout: 10000 });
+  const trReq = reqs[reqs.length - 1];
+  check('Traduction : français → anglais US demandé, contenu envoyé en JSON, 1 requête pour 9 lignes', reqs.length === 2 && JSON.stringify(trReq).includes('French into English') && JSON.stringify(trReq).includes('American English') && JSON.stringify(trReq).includes('Seriez-vous disponible'));
+  check('Traduction : langue affichée = anglais, avertissement « à relire », original côte à côte', (await page.inputValue('#dv-lang')) === 'en' && (await page.textContent('#view')).includes('À relire') && (await page.$$('.dlg-src')).length > 0);
+  check('Traduction : titre, rôles et cas traduits', (await page.textContent('h2')).includes('Appointment booking') && (await page.$$eval('.dlg-role', (e) => e.map((x) => x.textContent))).includes('en-Télépro') && (await page.$$eval('#dv-case option', (o) => o.map((x) => x.textContent))).includes('EN boucherie'));
+  check('Traduction : la valeur du champ saisie en français ne s\'applique pas à l\'anglais (champ vide)', (await page.inputValue('#dv-f-0')) === '' && (await page.textContent('.dlg-lines')).includes('[Date/Heure]'));
+  const lineTexts = await page.$$eval('.dlg-text', (e) => e.map((x) => x.textContent));
+  check('Traduction : textes anglais affichés pour le cas conservé', lineTexts.includes('EN:Oui, je vous écoute.') && lineTexts.some((x) => x.includes('EN:Je vous appelle au sujet de votre boucherie.')) && !lineTexts.some((x) => x.includes('librairie')));
+  // --- lecture : les rôles décochés sont à l'utilisateur
+  await page.fill('#dv-f-0', 'mardi 10h');
+  const teleId = await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues'))[0].roles.find((r) => r.name === 'Télépro').id);
+  await page.uncheck(`#dv-r-${teleId}`);
+  check('Rôle décoché : marqué « vous »', (await page.$$('.dlg-line .badge:text-is("vous")')).length > 0);
+  await page.evaluate(() => { window.__spoken.length = 0; });
+  await page.click('#dv-play'); await page.waitForFunction(() => window.__spoken.length >= 3, null, { timeout: 8000 });
+  await page.waitForSelector('#dv-play', { timeout: 5000 });
+  const sp = await page.evaluate(() => window.__spoken);
+  check('Lecture : seuls Prospect et Gérant sont lus, dans l\'ordre (Télépro = utilisateur)', sp.length === 3 && sp.map((s) => s[0]).join('|') === 'EN:C\'est à quel sujet exactement ?|EN:Pouvez-vous préciser ?|EN:Oui, je vous écoute.', JSON.stringify(sp.map((s) => s[0])));
+  check('Lecture : langue en-US ; deux rôles → hauteur ET voix différentes (2 voix disponibles)', sp.every((s) => s[3] === 'en-US') && sp[0][2] !== sp[2][2] && sp[0][1] !== sp[2][1], JSON.stringify(sp.map((s) => [s[1], s[2]])));
+  await page.evaluate(() => { window.__spoken.length = 0; });
+  await page.locator('.dlg-line:has-text("Seriez-vous") button[aria-label^="Écouter"]').click(); await page.waitForFunction(() => window.__spoken.length === 1);
+  check('Écouter une réplique : le champ rempli est lu à voix haute', (await page.evaluate(() => window.__spoken[0][0])).includes('mardi 10h'));
+  // --- correction de la traduction
+  await page.click('button:has-text("Corriger la traduction")'); await page.waitForSelector('.dlg-edit');
+  const firstTa = page.locator('textarea[data-edit-line]').first();
+  await firstTa.fill('Hello, I would like to speak to the manager.'); await page.click('.dlg-edit button:has-text("Enregistrer")');
+  await page.waitForSelector('.dlg-line');
+  const afterEdit = await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues'))[0].translations.en);
+  check('Correction : modification enregistrée, toujours marquée IA tant qu\'on ne valide pas', Object.values(afterEdit.lines).includes('Hello, I would like to speak to the manager.') && afterEdit.ai === true);
+  await page.click('button:has-text("Marquer comme relue")'); await page.waitForFunction(() => !document.body.textContent.includes('Traduction générée par l'));
+  check('Validation : avertissement retiré et mémorisé', await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues'))[0].translations.en.ai === false));
+  // --- persistance + sauvegarde
+  await page.reload(); await page.waitForSelector('li[data-dialogue]');
+  check('Bibliothèque : dialogue persistant avec 3+ rôles, cas et langues FR EN', /répliques · 4 rôles · 2 cas · FR EN/.test(await page.textContent('li[data-dialogue]')), await page.textContent('li[data-dialogue]'));
+  const exp = await page.evaluate(async () => { const m = await import('/js/backup.js'); return JSON.stringify(await m.buildExport(window.__lc.ctx.store)); });
+  check('Sauvegarde : le dialogue et sa traduction sont exportés, aucune clé API', exp.includes('Appointment booking') && exp.includes('Prise de rendez-vous') && !exp.includes('FAKEFAKE'));
+  // --- modification d'une réplique → traduction retirée pour cette ligne + reprise
+  await page.click('li[data-dialogue] button:has-text("Modifier")'); await page.waitForSelector('#de-save');
+  await page.fill('textarea[aria-label="Texte de la ligne 5"]', 'Je vous appelle au sujet de votre établissement.');
+  await page.click('#de-save'); await page.waitForSelector('#dv-lang');
+  await page.selectOption('#dv-lang', 'en');
+  check('Texte d\'origine modifié : seule cette ligne est « non traduite » (affichage de l\'original, jamais vide)', (await page.$$('.dlg-line .badge-warn')).length === 1 && (await page.textContent('#view')).includes('1 ligne(s) pas encore traduite(s)'));
+  const before = reqs.length;
+  await page.click('[data-translate="en"]'); await page.waitForFunction(() => !document.querySelector('.badge-warn'), null, { timeout: 10000 });
+  const resumed = JSON.stringify(reqs[before]);
+  check('Reprise : une seule requête, uniquement la ligne manquante (pas de nouvelle facturation du reste)', reqs.length === before + 1 && resumed.includes('établissement') && !resumed.includes('Bonjour, je souhaiterais'));
+  // --- import par photo : consentement avant envoi
+  await page.click('button:has-text("Retour aux dialogues")'); await page.click('#dg-import');
+  await page.setInputFiles('#dg-file', { name: 'script.png', mimeType: 'image/png', buffer: PNG }); await page.waitForSelector('.thumbs img');
+  const nb = reqs.length;
+  await page.click('#dg-scan'); await page.waitForSelector('dialog[open]');
+  check('Import photo : consentement détaillé AVANT envoi', reqs.length === nb && (await page.textContent('dialog')).includes('Envoyer vos photos'));
+  await page.click('dialog button:has-text("Envoyer les photos")'); await page.waitForSelector('text=À relire avant d\'enregistrer', { timeout: 10000 });
+  check('Import photo : image JPEG transmise, aucune image conservée', JSON.stringify(reqs[nb]).includes('data:image/jpeg;base64,') && !JSON.stringify(await page.evaluate(async () => await window.__lc.ctx.store.all('dialogues'))).includes('/9j/'));
+  await page.click('button:has-text("Annuler")'); await page.waitForSelector('li[data-dialogue]');
+  check('Annuler la relecture : rien n\'est enregistré en plus', (await page.$$('li[data-dialogue]')).length === 1);
+  // --- suppression
+  await page.click('li[data-dialogue] button[aria-label^="Supprimer"]'); await page.waitForSelector('dialog[open]'); await page.click('dialog button:has-text("Supprimer")');
+  await page.waitForSelector('text=Aucun dialogue');
+  check('Suppression : dialogue retiré', await page.evaluate(async () => (await window.__lc.ctx.store.all('dialogues')).length === 0));
+  check('Dialogues : aucune erreur JS', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 /* ---- 7. Accessibilité axe-core : voir tests/e2e/a11y.mjs (script séparé) ---- */
 
 /* ---- 8. Clavier : navigation et focus visibles ---- */

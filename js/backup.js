@@ -6,7 +6,7 @@
  * {
  *   format: 'linguacoach-backup', version: 1, appVersion, exportedAt,
  *   checksum: 'sha256:<hex de stableStringify(data)>',
- *   data: { prefs, conversations[], activities[], vocab[], errors[] },
+ *   data: { prefs, conversations[], activities[], vocab[], errors[], lists[], dialogues[] },
  *   secrets?: { encrypted: { alg, kdf, iterations, salt, iv, ct } }   // UNIQUEMENT si demandé + phrase secrète
  * }
  *
@@ -17,6 +17,7 @@ import { BACKUP_FORMAT, BACKUP_VERSION, APP_VERSION, SKILLS } from './config.js'
 import { sanitizePrefs, COLLECTIONS } from './storage.js';
 import { stableStringify, sha256Hex, bytesToBase64, base64ToBytes } from './utils.js';
 import { normalizeSessionSummary } from './ai/prompts.js';
+import { sanitizeDialogue } from './dialogues-utils.js';
 
 export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const MAX_RECORDS = 100000;
@@ -102,6 +103,12 @@ const VALIDATORS = {
     if (!isStr(r.id, 100) || !r.id) fail('lists', i, 'identifiant manquant');
     if (!isStr(r.name, 200) || !r.name.trim()) fail('lists', i, 'nom de liste invalide');
     return { id: r.id, name: r.name.trim(), createdAt: isNum(r.createdAt) ? r.createdAt : 0, updatedAt: isNum(r.updatedAt) ? r.updatedAt : 0 };
+  },
+  dialogues(r, i) {
+    const d = sanitizeDialogue(r);
+    if (!d) fail('dialogues', i, 'dialogue invalide (identifiant ou répliques manquants)');
+    if (!d.lines.length) fail('dialogues', i, 'aucune réplique exploitable');
+    return d;
   },
 };
 
