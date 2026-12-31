@@ -11,7 +11,7 @@
  *
  * Pour publier une nouvelle version : modifier VERSION (et la liste si des fichiers changent).
  */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const CACHE = `linguacoach-${VERSION}`;
 const PRECACHE = [
   './',
@@ -45,6 +45,10 @@ const PRECACHE = [
   'js/modules/lists.js',
   'js/lists-utils.js',
   'js/image.js',
+  'js/dialogues-utils.js',
+  'js/ai/dialogue-prompts.js',
+  'js/modules/dialogues.js',
+  'js/modules/dialogue-view.js',
   'js/avatar.js',
   'js/modules/conversation.js',
   'js/content/index.js',

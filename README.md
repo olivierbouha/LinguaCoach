@@ -43,7 +43,9 @@ js/
     prompts.js      consignes dynamiques (thème, niveau, accent, langue maternelle, objectifs, correction, profil) + analyse des réponses
     providers/      gemini.js · openai.js · anthropic.js · custom.js · index.js (registre)
   content/          bibliothèque locale d'exercices (en.js) + sélection par thème/niveau/accent
-  modules/          home · writing · listening · speaking · review · settings
+  dialogues-utils.js  dialogues à rôles : modèle, cas, champs, traduction (fonctions pures)
+  ai/dialogue-prompts.js  consignes d'import et de traduction des dialogues
+  modules/          home · writing · listening · speaking · review · settings · study · lists · dialogues · dialogue-view · conversation · welcome
 tests/              tests unitaires (node:test) + tests navigateur (Playwright)
 ```
 
@@ -128,6 +130,17 @@ Accessible depuis l'accueil et l'écran Révision (`#/study`).
 - **Révision par liste** (`#/review/<liste>` ou sélecteur) en **cartes** ou en **quiz** (choix multiple à 4 options, ou réponse écrite ; sens mot → traduction ou inverse). Le quiz met aussi à jour le calendrier des cartes.
 - **Génération IA** jusqu'à **200 mots** (10 à 200), par lots de 50 (plusieurs requêtes), avec destination dans une liste nouvelle ou existante ; le devoir de traduction peut aussi se limiter à une liste.
 
+### Dialogues à rôles (v1.6, lot 1)
+
+Écran **Dialogues** (`#/dialogues`, lien sur l'accueil) : scripts d'appel, jeux de rôle, conversations types.
+
+- **Import** par **photos** (plusieurs pages, dans l'ordre) ou par **texte collé**. L'IA structure le document en **rôles** (autant que nécessaire : Télépro, Prospect, Gérant, Serveur… ; renommables, ajoutables, fusionnables), **titres de phase**, **répliques**, **cas** (variantes « si librairie / si boucherie… » : une réplique peut ne valoir que pour un cas), **conditions libres** (« si le prospect demande plus de précisions ») et **champs à compléter** (`[Date/Heure]`).
+- **Relecture obligatoire** avant enregistrement : rien n'est sauvegardé tant que vous n'avez pas validé ; les répliques dont l'IA n'était pas sûre sont signalées « à vérifier ». On peut aussi créer un dialogue à la main et modifier un dialogue existant (rôles, cas, ordre, répliques).
+- **Traduction** en anglais, néerlandais ou français (hors langue d'origine), par l'IA, par lots de 50 lignes **enregistrés un par un** : si une coupure survient, le travail déjà fait est gardé et « Reprendre la traduction » ne retraduit que les lignes manquantes. La version d'origine s'affiche en dessous de chaque ligne ; la traduction est marquée **« générée par l'IA, à relire »** jusqu'à ce que vous cliquiez « Marquer comme relue » ; chaque ligne est **corrigeable** (« Corriger la traduction »). Modifier le texte d'origine retire seulement la traduction de la ligne modifiée.
+- **Lecteur** : langue affichée, **choix du cas** (ne garde que ses répliques), saisie des **champs à compléter**, **choix des rôles joués par l'IA** (les autres sont « à vous » et ne sont pas lus), lecture à voix haute de tout le dialogue ou d'une réplique. Les rôles se distinguent par la **hauteur de voix** et, **si l'appareil propose plusieurs voix** pour la variante demandée, par la voix. Avec une seule voix, seule la hauteur change.
+- **Confidentialité** : le texte/les photos et les traductions sont envoyés à votre fournisseur IA après consentement (photos : consentement à chaque envoi, comme pour les listes). Un script peut contenir des noms de sociétés ou de personnes : n'envoyez que des documents que vous avez le droit de partager. Les photos ne sont pas conservées. Les dialogues sont dans l'export JSON (une sauvegarde plus ancienne, sans dialogues, reste importable).
+- **Pas encore fait** (prochains lots) : jeu de rôle vocal où l'IA répond en suivant le script, répétition orale avec répliques masquées, exercices écrits, extraction du vocabulaire vers les listes.
+
 ### Premier lancement et plan du jour (v1.4)
 
 - **Assistant de premier lancement** (`#/welcome`) : langue apprise, variante, niveau, langue maternelle, objectif quotidien. Proposé par une carte sur l'accueil (non bloquant, pas de redirection) ; aucune clé n'y est demandée.
@@ -150,15 +163,15 @@ Copier le dossier (sans `tests/`, `package.json`, `README.md` si l'on veut) sur 
 
 ## 7. Sauvegarde et restauration
 
-Réglages › Données : export JSON (préférences non sensibles, conversations, activités, vocabulaire, erreurs), import avec **validation stricte** (format, version, somme de contrôle SHA-256, schéma de chaque enregistrement, doublons, tailles), **migrations** versionnées (`MIGRATIONS` dans `backup.js`, format actuel : 1), confirmation avant remplacement, **fusion** (le plus récent gagne, préférences locales conservées) ou remplacement, et **retour arrière automatique** si l'écriture échoue. Rappel de sauvegarde configurable (désactivé s'il n'y a aucune donnée).
+Réglages › Données : export JSON (préférences non sensibles, conversations, activités, vocabulaire, erreurs, listes, dialogues), import avec **validation stricte** (format, version, somme de contrôle SHA-256, schéma de chaque enregistrement, doublons, tailles), **migrations** versionnées (`MIGRATIONS` dans `backup.js`, format actuel : 1), confirmation avant remplacement, **fusion** (le plus récent gagne, préférences locales conservées) ou remplacement, et **retour arrière automatique** si l'écriture échoue. Rappel de sauvegarde configurable (désactivé s'il n'y a aucune donnée).
 
 ## 8. Tests
 
 ```bash
-npm test                                   # 128 tests unitaires/intégration (node:test, aucun réseau)
+npm test                                   # 150 tests unitaires/intégration (node:test, aucun réseau)
 python3 -m http.server 8080 &              # puis, avec Playwright installé :
-node tests/e2e/smoke.mjs                   # 101 vérifications dans Chromium (API IA simulées via page.route)
-npm i axe-core && node tests/e2e/a11y.mjs node_modules/axe-core/axe.min.js   # audit axe-core, 20 vues (10 écrans × clair/sombre)
+node tests/e2e/smoke.mjs                   # 132 vérifications dans Chromium (API IA simulées via page.route)
+npm i axe-core && node tests/e2e/a11y.mjs node_modules/axe-core/axe.min.js   # audit axe-core, 22 vues (11 écrans × clair/sombre)
 ```
 
 ### Résultats réels (exécutés pendant le développement)
@@ -198,4 +211,5 @@ Des bugs réels trouvés et corrigés grâce à ces tests : lecture de flux muet
 - Appel vocal : testé uniquement avec une fausse reconnaissance/synthèse et une IA simulée dans Chromium ; qualité réelle de la reconnaissance du néerlandais, latence, écho et rendu visuel de l'avatar sur mobile non vérifiés. L'audit axe couvre l'écran de préparation, pas l'écran d'appel en cours.
 - Étudier : la génération IA n'a été testée qu'avec des réponses simulées (qualité réelle des mots/traductions non vérifiée) ; l'audit axe ne couvre que l'onglet Vocabulaire par défaut.
 - Photos : testées avec une image minimale et une IA simulée ; la lecture réelle d'une page manuscrite (comme celle de votre cahier) n'est pas vérifiée et dépendra du modèle. Les formats HEIC ne sont lisibles que si le navigateur sait les décoder. L'audit axe couvre l'aperçu des listes, pas l'écran photo, le détail d'une liste ni le quiz.
+- Dialogues : import, traduction et lecture testés avec une IA et une synthèse vocale **simulées** (Chromium) ; la lecture réelle d'une photo de script, la qualité des traductions (vocabulaire commercial en particulier) et la distinction réelle des voix sur votre téléphone ne sont pas vérifiées. Seules les langues français, anglais et néerlandais sont gérées pour les dialogues. L'audit axe couvre bibliothèque, import, relecture, lecteur et correction ; pas la lecture en cours.
 - Pas de tests de charge, de revue de sécurité externe ni d'audit manuel d'accessibilité.

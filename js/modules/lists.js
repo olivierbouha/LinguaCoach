@@ -229,8 +229,8 @@ export async function render(root, ctx) {
   function drawPhoto() {
     view = 'photo';
     const configured = ctx.ai.isConfigured();
-    const pickInput = h('input', { id: 'ph-file', type: 'file', accept: 'image/*', multiple: true, class: 'sr-only', onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
-    const camInput = h('input', { id: 'ph-cam', type: 'file', accept: 'image/*', capture: 'environment', class: 'sr-only', onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
+    const pickInput = h('input', { id: 'ph-file', type: 'file', accept: 'image/*', multiple: true, class: 'sr-only', tabindex: -1, 'aria-label': t('lists.choosePhotos'), onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
+    const camInput = h('input', { id: 'ph-cam', type: 'file', accept: 'image/*', capture: 'environment', class: 'sr-only', tabindex: -1, 'aria-label': t('lists.takePhoto'), onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
     const destSel = h('select', { id: 'ph-dest', class: 'input', onchange: (e) => { dest.id = e.target.value; drawPhoto(); } },
       [h('option', { value: '', selected: !dest.id }, t('lists.newListOpt')), ...lists.map((l) => h('option', { value: l.id, selected: dest.id === l.id }, l.name))]);
     holder.replaceChildren(
@@ -240,8 +240,8 @@ export async function render(root, ctx) {
         h('p', { class: 'muted' }, t('lists.photoPrivacy')),
         pickInput, camInput,
         h('div', { class: 'btn-row' },
-          h('label', { class: 'btn', for: 'ph-file', role: 'button', tabindex: 0, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickInput.click(); } } }, t('lists.choosePhotos')),
-          h('label', { class: 'btn', for: 'ph-cam', role: 'button', tabindex: 0, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); camInput.click(); } } }, t('lists.takePhoto'))),
+          h('button', { class: 'btn', type: 'button', onclick: () => pickInput.click() }, t('lists.choosePhotos')),
+          h('button', { class: 'btn', type: 'button', onclick: () => camInput.click() }, t('lists.takePhoto'))),
         photos.length ? h('ul', { class: 'thumbs' }, photos.map((p, i) => h('li', {},
           h('img', { src: p.previewUrl, alt: t('lists.photoAlt', { i: i + 1 }), width: 96, height: 96 }),
           h('button', { class: 'btn btn-small', type: 'button', 'aria-label': t('lists.removePhoto', { i: i + 1 }), onclick: () => { URL.revokeObjectURL(p.previewUrl); photos.splice(i, 1); drawPhoto(); } }, icon('trash', 14))))) : null,

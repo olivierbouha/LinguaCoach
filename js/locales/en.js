@@ -29,4 +29,5 @@ export default {
   'skill.writing': 'Writing', 'skill.listening': 'Listening', 'skill.speaking': 'Speaking',
   'home.hello': 'Hello 👋', 'home.evening': 'Good evening 🌙', 'home.goalTitle': 'Daily goal', 'home.streakTitle': 'Streak', 'home.skills': 'Skills', 'home.suggestion': 'Suggestion', 'home.recent': 'Recent activity',
   'writing.title': 'Writing', 'writing.send': 'Send', 'listening.title': 'Listening', 'speaking.title': 'Speaking', 'set.title': 'Settings', 'review.title': 'Review',
+  'nav.dialogues': 'Dialogues', 'dlg.title': 'Dialogues',
 };
